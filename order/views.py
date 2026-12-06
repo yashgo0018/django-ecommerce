@@ -89,16 +89,15 @@ class CheckoutView(APIView):
 @csrf_exempt
 def my_webhook_view(request):
     payload = request.body
-    event = None
-    event = stripe.Event.construct_from(
-        json.loads(payload), stripe.api_key
-    )
+    sig_header = request.META.get('HTTP_STRIPE_SIGNATURE', '')
+    if not settings.STRIPE_WEBHOOK_SECRET:
+        return HttpResponse(status=400)
     try:
-        event = stripe.Event.construct_from(
-            json.loads(payload), stripe.api_key
+        event = stripe.Webhook.construct_event(
+            payload, sig_header, settings.STRIPE_WEBHOOK_SECRET
         )
-    except ValueError as e:
-        # Invalid payload
+    except (ValueError, stripe.error.SignatureVerificationError):
+        # Invalid payload or signature
         return HttpResponse(status=400)
     # Handle the event
     if event.type == 'payment_intent.succeeded':
